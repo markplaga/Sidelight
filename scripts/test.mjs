@@ -12,6 +12,16 @@ let mock=(url,options)=>url.startsWith('https:')?globalThis.fetch(url,options):w
 const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor
 await new AsyncFunction('document','localStorage','fetch','setInterval','assert','count',s.split('<script>')[1].split('</script>')[0]+
 `
+assert.deepEqual(matchCast([['Paul Atreides'],['Chani'],['Alex']],[{role:'Chani'},{role:'Paul Atréides'},{role:'Alex Adams'},{role:'Alex White'}]),{0:1,1:0})
+assert(tvHint('S2 E4'));assert(!tvHint('2024'))
+assert.equal(tvPic('https://static.tvmaze.com.evil.org/file'),'')
+assert.equal(tmPic('/img.jpg','w342'),'https://image.tmdb.org/t/p/w342/img.jpg')
+let stored=[]
+catalog=async path=>path.endsWith('/credits')?{cast:[{name:'Test Actor',character:'Paul Atreides',profile_path:'/paul.jpg'},{name:'Other',character:'Chani',profile_path:'/c.jpg'}]}:{results:[{title:g.title,release_date:'2024-02-20',id:9,poster_path:'/p.jpg',backdrop_path:'/b.jpg'}]}
+storeArt=async (k,obj)=>stored.push(k)
+tmToken='mock';$('photoTitle').value=g.title;$('photoType').value='movie';photos[1]={manual:true}
+await searchArt(true);assert.deepEqual(stored.sort(),['0','banner','poster'])
+photos={};tmToken=''
 assert.equal(visible.length,11); jump(6000);assert.equal(visible.length,12);jump(100)
 choose(1);assert.match($('reading').innerHTML,/Chani/)
 keys.OpenAI='mock';$('q').value='Why?';let ev={preventDefault(){}}

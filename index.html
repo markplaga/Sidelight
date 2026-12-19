@@ -12,10 +12,19 @@ h3{font-size:20px;letter-spacing:-.4px}.cast{display:grid;grid-template-columns:
 .person.generic:before{transform:none;height:100%}
 @media(min-width:801px) and (max-height:850px){#hero{height:24vh;min-height:158px}#guard{right:10px;top:6px}#reading{padding:14px 0;min-height:141px}.person{height:min(18vh,20vw)}}
 @media(max-width:800px){#hero:before{background-size: auto 250%;background-position:80% 23%}.person{height:32vw}#reading{scroll-margin-top:60px}}
+#hero.illustrated,.person.illustrated{background-size:cover;background-position:center 30%}
+#hero.illustrated:before,.person.illustrated:before,.person.illustrated strong{display:none}
+.person.illustrated:after{background:linear-gradient(transparent 35%,#080604f5)}
+.photoRow{padding:9px 0;border-bottom:1px solid var(--line);gap:12px}
+.photoRow img,.emptyPic{display:grid;place-items:center;width:52px;height:64px;object-fit:cover;border-radius:7px;background:#322d2b;color:var(--gold)}
+.photoRow span{flex:1}.photoRow .muted{margin-top:4px}.fullPhoto{display:block;max-height:35vh;max-width:100%;margin:14px auto;border-radius:12px}
+summary{cursor:pointer;color:var(--gold);padding:16px 0}
+#photoState{color:var(--gold)}.mediaLinks{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media(max-width:800px){#all,#photoState,#mapBtn{padding:0 5px;font-size:13px}#all{order:4}.castTitle{flex-wrap:wrap;gap:5px}}
 </style>
 <header><b class=brand>Sidelight</b><button id=switcher onclick="library()">Switch title <i data-i=down></i></button><button class=push onclick="advice()" aria-label="Advice guide"><i data-i=book></i><span class=hide>Advice guide</span></button><button class=outline onclick="settings()" aria-label="Settings"><i data-i=settings></i><span class=hide>Settings</span></button></header>
 <main><div id=hero><button id=guard onclick="spoilers()"></button><div class=eyebrow id=meta></div><h1 id=title></h1><div class=row id=clock><button class=round id=play onclick="toggle()" aria-label="Start companion clock"></button><button onclick="jump(t-15)" aria-label="Back 15 seconds"><i data-i=back></i></button><button onclick="jump(t+15)" aria-label="Forward 15 seconds"><i data-i=next></i></button><button id=time onclick="settime()"></button><input id=seek aria-label="Viewing position" type=range min=0 value=0 oninput="jump(+this.value)"><span id=total></span></div></div>
-<section><nav id=tabs></nav><div id=reading></div><div class=row><h3>Characters</h3><button id=all onclick="more=!more;render()"></button><button class="outline push" id=mapBtn onclick="chart()"><i data-i=tree></i>Relationships <i data-i=down></i></button></div><div id=map hidden></div><div class=cast id=cast></div>
+<section><nav id=tabs></nav><div id=reading></div><div class="row castTitle"><h3>Characters</h3><button id=all onclick="more=!more;render()"></button><button class=push id=photoState onclick="imagePanel()">Images</button><button class=outline id=mapBtn onclick="chart()"><i data-i=tree></i>Relationships <i data-i=down></i></button></div><div id=map hidden></div><div class=cast id=cast></div>
 <form onsubmit="ask(event)"><i data-i=spark></i><input id=q required maxlength=600 placeholder="Ask about this scene, a character, or a detail…" aria-label="Ask a question"><button type=button id=modelBtn onclick="settings()"></button><button class=round aria-label="Ask"><i data-i=up></i></button></form><footer class="row muted"><span id=status></span><button class=push onclick="subs()">Subtitles</button></footer></section></main>
 <dialog id=modal></dialog>
 <script>
@@ -90,7 +99,7 @@ let saved=read('shows',[]),g=saved.find(x=>x.id===read('last',''))||dune, t=0,ta
 let defaults={OpenAI:['gpt-6-luna','gpt-6.1-terra'],Gemini:['gemini-helium'],OpenRouter:['openai/gpt-6-luna']},model=()=>models[provider]||defaults[provider][0],fmt=x=>[Math.floor(x/3600),Math.floor(x/60)%60,x%60].map(v=>String(v).padStart(2,'0')).join(':'),sec=s=>s.split(':').reduce((a,b)=>a*60+Number(b),0)
 function init(x){
 g=x;g.categories=read('cats'+g.id,g.categories);if(g===dune&&!g.categories.Glossary.some(x=>x[0]==='Suspensors'))g.categories.Glossary.unshift(['Suspensors',suspension]);run=false;lines=[];note='';tab='Scene context';who=-1;focus=0;more=false;guard=true;$('map').hidden=true;$('q').value='';save('last',g.id||'dune')
-$('hero').className=g===dune?'':'other';$('title').textContent=g.title;$('meta').textContent='Now watching   •   '+g.info;$('seek').max=g.minutes*60;$('total').textContent=fmt(g.minutes*60);jump(read('pos'+g.id,0),true)
+$('hero').className=g===dune?'':'other';$('title').textContent=g.title;$('meta').textContent='Now watching   •   '+g.info;$('seek').max=g.minutes*60;$('total').textContent=fmt(g.minutes*60);loadPhotos();jump(read('pos'+g.id,0),true)
 }
 function recent(){return lines.filter(x=>x[0]<=t&&x[0]>=t-75).map(x=>x[1]).join(' ').slice(-1600)}
 function jump(v,force=false,auto=false){
@@ -128,8 +137,8 @@ if(Array.isArray(entries))terms()
 let words=recent().toLowerCase(),hits=visible.filter(i=>(g.people[i][2]||g.people[i][0]).split('|').some(w=>w&&words.includes(w.toLowerCase())))
 let order=[...new Set([...hits,...scene[5],...visible])].filter(i=>visible.includes(i))
 if(who>=0&&order.indexOf(who)>=6)order.unshift(...order.splice(order.indexOf(who),1))
-$('cast').innerHTML=order.slice(0,more?99:6).map(i=>'<button onclick="choose('+i+')" class="person '+(who===i?'selected ':'')+(g!==dune||i>5?'generic':'')+'" style="--pos:'+i*20+'%">'+(g!==dune||i>5?'<strong>'+esc(g.people[i][0].split(' ').map(x=>x[0]).join('').slice(0,2))+'</strong>':'')+(hits.includes(i)?'<span>Mentioned</span>':'')+'<em>'+esc(g.people[i][0])+'</em></button>').join('')
-$('all').hidden=visible.length<=6;$('all').textContent=more?'Show fewer':'View all ('+visible.length+')'
+$('cast').innerHTML=order.slice(0,more?99:6).map(i=>'<button data-person="'+i+'" onclick="choose('+i+')" class="person '+(who===i?'selected ':'')+(g!==dune||i>5?'generic':'')+'" style="--pos:'+i*20+'%">'+(g!==dune||i>5?'<strong>'+esc(g.people[i][0].split(' ').map(x=>x[0]).join('').slice(0,2))+'</strong>':'')+(hits.includes(i)?'<span>Mentioned</span>':'')+'<em>'+esc(g.people[i][0])+'</em></button>').join('')
+paintPhotos();$('all').hidden=visible.length<=6;$('all').textContent=more?'Show fewer':'View all ('+visible.length+')'
 if(!$('map').hidden)draw()
 }
 function terms(){
@@ -161,13 +170,181 @@ function contextBox(){pop('Describe this moment',para('Add what you just saw to 
 function subs(){pop('Follow dialogue',para('Choose an SRT or VTT file matching this edition. Recent character mentions move portraits to the front. Captions stay in memory. Only the last 75 seconds of dialogue are included when you send an AI question.')+'<input type=file accept=".srt,.vtt" onchange="parseSubs(this.files[0])">'+btn('Remove subtitles','lines=[];jump(t,true);closePop()'))}
 async function parseSubs(f){if(!f)return;let a=(await f.text()).replaceAll('\r','').split(/\n\s*\n/).map(x=>x.match(/((?:\d+:)?\d+:\d+)[.,]\d+\s*-->[^\n]+\n([\s\S]+)/)).filter(Boolean).map(m=>[sec(m[1]),m[2].replace(/<[^>]+>/g,'')]);if(!a.length)return fail('No timed cues found.');lines=a;jump(t,true);closePop()}
 function advice(){pop('Advice guide','<h3>Start with the built-in guide</h3>'+para('Dune’s notes, glossary and relationship chart work without a key. Tap the time to match your TV, then start the clock. Pause it when you pause the show. Use Scene note or Subtitles for a more precise question.')+'<h3>Which model should I use?</h3>'+para('Start with GPT-6 Luna for inexpensive definitions and short recaps. Try GPT-6.1 Terra for a complex mystery, a large cast or conflicting motives. If you already use Google, try Gemini Helium. OpenRouter accepts provider/model IDs for other chat models.')+para('A new guide asks for a lot more text than one question. Save the guide once and reuse it. The model relies on its own knowledge and the context you provide. It cannot see your TV or verify exact timestamps.')+'<p><a href="https://developers.openai.com/api/docs/pricing/" target="_blank">OpenAI pricing</a> · <a href="https://ai.google.dev/gemini-api/docs/openai" target="_blank">Gemini models</a> · <a href="https://openrouter.ai/models" target="_blank">OpenRouter catalog</a></p>'+btn('Choose model','settings()'))}
-function settings(){pop('Model settings','<label>Provider<select id=provider onchange="fields()">'+Object.keys(defaults).map(x=>'<option '+(x===provider?'selected':'')+'>'+x+'</option>').join('')+'</select></label><div id=fields></div>'+para('GitHub Pages sends your key and question directly to your chosen provider. Some browsers may block it. Keys stay in memory until reload. Testing sends one short request and may incur API charges.')+btn('Test connection','checkConnection()')+btn('Apply','apply()')+'<button onclick="keys={};render();closePop()">Forget keys</button><h3>On this device</h3>'+para(saved.length+' saved guides and '+cache.length+' answers. Recent answers are reused for matching questions, context, model and viewing time. Clearing data also removes progress and custom guides.')+'<button onclick="clearData()">Clear local data</button>');fields()}
+function settings(){pop('Model settings','<label>Provider<select id=provider onchange="fields()">'+Object.keys(defaults).map(x=>'<option '+(x===provider?'selected':'')+'>'+x+'</option>').join('')+'</select></label><div id=fields></div>'+para('GitHub Pages sends your key and question directly to your chosen provider. Some browsers may block it. Keys stay in memory until reload. Testing sends one short request and may incur API charges.')+btn('Test connection','checkConnection()')+btn('Apply','apply()')+'<button onclick="keys={};tmToken=\'\';render();closePop()">Forget keys</button><button onclick="imageSettings()">Image settings</button><h3>On this device</h3>'+para(saved.length+' saved guides and '+cache.length+' answers. Recent answers are reused for matching questions, context, model and viewing time. Clearing data also removes progress and custom guides.')+'<button onclick="clearData()">Clear local data</button>');fields()}
 function fields(){let p=$('provider').value;$('fields').innerHTML='<label>Exact model ID<input id=model list=options value="'+esc(models[p]||defaults[p][0])+'"></label><datalist id=options>'+defaults[p].map(x=>'<option value="'+x+'">').join('')+'</datalist><div class=links>'+defaults[p].map(x=>'<button onclick="pick(this)">'+x+'</button>').join('')+'</div><label>API key<input type=password autocomplete=off id=key value="'+esc(keys[p]||'')+'" placeholder="Enter for this session"></label>'}
 function pick(b){$('model').value=b.textContent}
 function apply(){if(!$('model').value.trim())return fail('Enter a model ID.');provider=$('provider').value;models[provider]=$('model').value.trim();keys[provider]=$('key').value.trim();save('provider',provider);save('models',models);render();closePop()}
-function clearData(){pop('Clear this device?',para('All custom titles, answers and viewing progress will be removed.')+btn('Clear data','wipe()'))}
-function wipe(){Object.keys(localStorage).filter(k=>k.startsWith('sl:')).forEach(k=>localStorage.removeItem(k));location.reload()}
-function library(){pop('Switch title',[dune,...saved].map((x,i)=>item(x.title+' · '+x.info,'loadTitle('+i+')')).join('')+'<h3>Add a movie or episode</h3><input id=name maxlength=100 placeholder="Movie or series title"><input id=episode maxlength=100 placeholder="Year or season and episode, e.g. S2 E4"><label>Runtime in minutes<input id=duration type=number min=1 max=900 value=60></label>'+para('Generate a reusable guide with a cast, relationships, scene cues, glossary and two categories tailored to this story. AI entries and timings may be inaccurate.')+(keys[provider]?btn('Generate guide','generate()'):btn('Set up API key','settings()')))}
+function clearData(){pop('Clear this device?',para('All saved images, custom titles, answers and viewing progress will be removed.')+btn('Clear data','wipe()'))}
+async function wipe(){try{await photoStore('clear')}catch{}Object.keys(localStorage).filter(k=>k.startsWith('sl:')).forEach(k=>localStorage.removeItem(k));location.reload()}
+let tmToken='',photos={},photoEpoch=0,choices=[],credits=[],artSource='',photoDB,mediaBusy=false
+const photoKey=()=>String(g.id||'dune')+':'
+const tvHint=s=>/\bs\d+\s*e\d+|season|episode|series|\btv\b/i.test(s)
+function normal(v){return String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim()}
+function matchCast(people,cast){
+ const pairs={},assigned=new Set()
+ for(let mode of [0,1]){
+  people.forEach((p,i)=>{
+   if(pairs[i]!=null)return
+   const name=normal(p[0])
+   let matches=cast.map((c,j)=>[j,normal(c.role)]).filter(([j,r])=>r&&!assigned.has(j)&&(mode===0?r===name:name.length>=4&&(' '+r+' ').includes(' '+name+' ')&&people.filter(a=>normal(a[0]).split(' ').includes(name)).length<=1))
+   if(matches.length===1){pairs[i]=matches[0][0];assigned.add(pairs[i])}
+  })
+ }
+ return pairs
+}
+function openPhotos(){
+ return photoDB??=new Promise((resolve,reject)=>{
+ let req=indexedDB.open('sidelight-images',1)
+ req.onupgradeneeded=()=>req.result.createObjectStore('photos')
+ req.onerror=()=>reject(req.error)
+ req.onsuccess=()=>resolve(req.result)
+ })
+}
+async function photoStore(action,slot,value,prefix=photoKey()){
+ const db=await openPhotos()
+ return new Promise((resolve,reject)=>{
+ let tx=db.transaction('photos',action==='list'?'readonly':'readwrite'),s=tx.objectStore('photos')
+ let r=action==='list'?s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')):action==='put'?s.put({...value,slot},prefix+slot):action==='clear'?s.clear():s.delete(prefix+slot)
+ tx.oncomplete=()=>resolve(r.result)
+ tx.onabort=()=>reject(tx.error)
+ })
+}
+function freePhoto(slot){if(photos[slot]?.src?.startsWith('blob:'))URL.revokeObjectURL(photos[slot].src);delete photos[slot]}
+function installPhoto(slot,data){freePhoto(slot);photos[slot]={...data,src:data.blob?URL.createObjectURL(data.blob):data.url}}
+async function loadPhotos(){
+ const epoch=++photoEpoch
+ Object.keys(photos).forEach(freePhoto);choices=[];credits=[];mediaBusy=false;artSource=''
+ paintPhotos()
+ if(typeof indexedDB==='undefined')return
+ try{let records=await photoStore('list');if(epoch!==photoEpoch)return
+ for(let x of records)if(!photos[x.slot])installPhoto(x.slot,x)
+ paintPhotos()
+ }catch{$('photoState').textContent='Image storage unavailable'}
+}
+function paintPhotos(){
+ let hero=$('hero'),banner=photos.banner
+ hero.style.backgroundImage=banner?'url("'+banner.src+'")':''
+ hero.classList?.toggle('illustrated',!!banner)
+ document.querySelectorAll('[data-person]').forEach(el=>{
+ let p=photos[el.dataset.person];el.classList.toggle('illustrated',!!p)
+ el.style.backgroundImage=p?'url("'+p.src+'")':''
+ if(p)el.title=p.label
+ })
+ $('photoState').textContent=mediaBusy?'Downloading…':'Images'
+}
+function pic(src,cls=''){return src?'<img class="'+cls+'" loading="lazy" referrerpolicy="no-referrer" alt="" src="'+esc(src)+'">':''}
+function slotName(k){return k==='banner'?'Backdrop':k==='poster'?'Poster':g.people[k][0]}
+function photoRow(k){
+ let img=photos[k],key="'"+k+"'"
+ return '<div class="row photoRow">'+(img?'<a href="'+esc(img.src)+'" target="_blank" rel="noopener">'+pic(img.src)+'</a>':'<div class=emptyPic>+</div>')+'<div style="flex:1">'+esc(slotName(k))+'<div class=muted>'+esc(img?.label||'No download')+'</div></div><button class=outline onclick="editPhoto('+key+')">'+(img?'Edit':'Add')+'</button></div>'
+}
+function imagePanel(msg=''){
+ let slots=['banner','poster',...visible],n=slots.filter(x=>photos[x]?.blob).length
+ pop('Guide images','<p>'+esc(g.title)+' · '+n+' saved for visible entries</p><div class=links><button class=primary onclick="findPhotos()">Find images</button><button onclick="imageSettings()">Image settings</button></div>'+(msg?para(msg):'')+'<p class=muted>Tap a thumbnail to open it. Use Add or Edit to choose a photo from your device. Posters and backdrops may reveal story details.</p>'+slots.map(photoRow).join('')+creditLine())
+}
+function creditLine(){return '<details><summary>Image credits</summary><p><a target="_blank" href="https://www.tvmaze.com/">TVmaze</a> · <a target="_blank" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA</a></p><a href="https://www.themoviedb.org/" target="_blank"><img loading="lazy" alt="TMDB" width="94" src="https://www.themoviedb.org/assets/2/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg"></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></details>'}
+function imageSettings(){
+ pop('Image settings',para('TVmaze provides series artwork and character images without a key. For movies, add a TMDB API Read Access Token. Cast portraits may show actors out of costume.')+'<p><a target="_blank" rel="noopener" href="https://www.themoviedb.org/settings/api">Get a TMDB read token</a></p><input type=password id=tmSecret autocomplete=off aria-label="TMDB read token" placeholder="'+(tmToken?'Token set for this tab':'TMDB read token')+'">'+para('This token goes only to TMDB and is forgotten on reload. For personal, noncommercial use. Image searches send the title to the selected service. Downloaded images stay in this browser until cleared or evicted.')+btn('Save and find','setPhotos()')+'<button onclick="tmToken=\'\';imagePanel()">Forget token</button>'+creditLine())
+}
+function setPhotos(){let v=$('tmSecret').value.trim();if(v)tmToken=v.replace(/^Bearer\s+/i,'');findPhotos();if(tmToken&&!tvHint(g.info))searchArt()}
+function findPhotos(){
+ pop('Find images','<input id=photoTitle aria-label="Title" value="'+esc(g.title)+'"><select id=photoType aria-label="Source"><option value=movie>Movie · TMDB</option><option value=tv '+(tvHint(g.info)?'selected':'')+'>TV series · TVmaze</option></select><div class=links>'+btn('Search','searchArt()')+'<button onclick="imageSettings()">Image settings</button><button onclick="imagePanel()">My images</button></div><p class=muted>Choosing a different production replaces automatic matches. Photos you selected are kept.</p><div id=results></div>')
+}
+async function catalog(path,movie){
+ const url=movie?'https://api.themoviedb.org/3/':'https://api.tvmaze.com/'
+ let r=await fetch(url+path,{headers:movie?{Authorization:'Bearer '+tmToken}:{},credentials:'omit',redirect:'error',signal:AbortSignal.timeout(18000)})
+ if(!r.ok)throw Error(r.status===401?'TMDB rejected the read token. Check Image settings.':r.status===429?'Image search is busy. Try again shortly.':'Image service returned '+r.status+'. Try a different title.')
+ return r.json()
+}
+function tmPic(path,size){return /^\/[a-zA-Z0-9_.-]+$/.test(path||'')?'https://image.tmdb.org/t/p/'+size+path:''}
+function tvPic(url){return /^https:\/\/(?:static|images)\.tvmaze\.com\//.test(url||'')?url:''}
+async function searchArt(auto=false){
+ if(mediaBusy)return fail('A download is in progress.')
+ let movie=$('photoType').value==='movie',name=$('photoTitle').value.trim()
+ if(!name)return fail('Enter a title.')
+ if(movie&&!tmToken)return imageSettings()
+ let epoch=photoEpoch,box=$('results');box.textContent='Looking up titles…';fail('');choices=[]
+ try{
+ let data=await catalog((movie?'search/movie?include_adult=false&query=':'search/shows?q=')+encodeURIComponent(name),movie)
+ if(epoch!==photoEpoch||box!==$('results'))return
+ choices=(movie?data.results:data.map(x=>x.show)).slice(0,10).map(x=>({movie,id:x.id,name:movie?x.title:x.name,year:(x.release_date||x.premiered||'').slice(0,4),poster:movie?tmPic(x.poster_path,'w500'):tvPic(x.image?.original||x.image?.medium),banner:movie?tmPic(x.backdrop_path,'w1280'):''}))
+ let year=g.info.match(/\b(?:19|20)\d{2}\b/)?.[0]
+ let exact=choices.filter(c=>normal(c.name)===normal(name)&&(!year||year===c.year))
+ if(auto&&exact.length===1)return fetchArt(choices.indexOf(exact[0]))
+ box.innerHTML=choices.map((x,i)=>'<button class="item photoRow" onclick="fetchArt('+i+')">'+pic(x.poster)+'<span>'+esc(x.name+' '+x.year)+'</span>'+icon('right')+'</button>').join('')||para('No results. Try the original title without a year or episode number.')
+ }catch(e){if(box===$('results')){box.textContent='';fail(e.message)}}
+}
+async function storeArt(slot,obj,epoch){
+ let blob=obj.blob
+ if(!blob){
+ if(!obj.url||!(tvPic(obj.url)||obj.url.startsWith('https://image.tmdb.org/t/p/')))throw Error('Invalid image source')
+ let r=await fetch(obj.url,{credentials:'omit',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(20000)})
+ if(!r.ok)throw Error('Image download failed')
+ blob=await r.blob()
+ }
+ if(blob.size>15000000||!/^image\/(jpeg|png|webp|avif|gif)$/i.test(blob.type))throw Error('Choose a JPG, PNG or WebP image under 15 MB.')
+ let check=new Image(),src=URL.createObjectURL(blob)
+ try{check.src=src;await check.decode()}finally{URL.revokeObjectURL(src)}
+ if(epoch!==photoEpoch)return
+ let rec={...obj,blob}
+ await photoStore('put',slot,rec)
+ if(epoch===photoEpoch){installPhoto(slot,rec);paintPhotos()}
+}
+async function fetchArt(i){
+ if(mediaBusy)return
+ const x=choices[i],epoch=photoEpoch,root=(x.movie?'movie/':'shows/')+x.id
+ mediaBusy=true;paintPhotos();pop('Downloading images',para(x.name+' · '+x.year)+'<p id=progress>Checking cast credits…</p>')
+ let id=ticket
+ try{
+ let data=await catalog(root+(x.movie?'/credits':'/cast'),x.movie)
+ if(!x.movie){
+ let art=await catalog(root+'/images',false).catch(()=>[])
+ x.banner=tvPic(art.find(a=>a.type==='background')?.resolutions?.original?.url)
+ }
+ if(epoch!==photoEpoch)return
+ artSource=x.movie?'TMDB':'TVmaze'
+ let identity=root
+ let obsolete=Object.keys(photos).filter(k=>!photos[k].manual&&photos[k].identity&&photos[k].identity!==identity)
+ for(let k of obsolete){
+ if(epoch!==photoEpoch)return
+ await photoStore('delete',k)
+ if(epoch!==photoEpoch)return
+ freePhoto(k)
+ }
+ paintPhotos()
+ credits=(x.movie?data.cast:data).map(c=>{
+ let role=x.movie?c.character:c.character?.name,actor=x.movie?c.name:c.person?.name,portrait=x.movie?'':tvPic(c.character?.image?.medium||c.character?.image?.original)
+ return {role,actor,url:portrait||(x.movie?tmPic(c.profile_path,'w342'):tvPic(c.person?.image?.medium)),label:artSource+' · '+(portrait?'Character':'Actor')+' · '+actor}
+ }).filter(c=>c.role&&c.url)
+ let pairs=matchCast(g.people,credits),jobs=[]
+ for(let k of ['poster','banner'])if(x[k])jobs.push([k,{url:x[k],label:artSource+' · '+x.name}])
+ for(let k of Object.keys(pairs))jobs.push([k,credits[pairs[k]]])
+ jobs=jobs.filter(([k,o])=>!photos[k]||(!photos[k].manual&&photos[k].url!==o.url))
+ let ok=0,failed=0,missing=[]
+ async function next(){
+ while(jobs.length&&epoch===photoEpoch){
+ let [k,obj]=jobs.shift()
+ try{await storeArt(k,{...obj,identity},epoch);ok++}catch{failed++;if(k==='poster'||k==='banner'||visible.includes(Number(k)))missing.push(slotName(k))}
+ if(id===ticket&&$('progress'))$('progress').textContent=ok+' saved · '+jobs.length+' waiting'
+ }}
+ await Promise.all([next(),next(),next()])
+ if(epoch===photoEpoch&&id===ticket)imagePanel(ok+' new downloads. '+(failed?failed+' unavailable'+(missing.length?' ('+missing.join(', ')+')':'')+'. ':'')+'Hand-picked images were kept. Use Add or Edit to match other cast photos.')
+ }catch(e){if(id===ticket)imagePanel('Lookup failed. '+e.message)}
+ finally{if(epoch===photoEpoch){mediaBusy=false;paintPhotos()}}
+}
+function editPhoto(k){
+ if(mediaBusy)return fail('Wait for the download to finish.')
+ let o=photos[k],key="'"+k+"'"
+ pop(slotName(k),(o?pic(o.src,'fullPhoto')+para(o.label)+'<div class=links><a download="'+esc(slotName(k))+'.'+o.blob.type.split('/')[1]+'" href="'+esc(o.src)+'">Download</a><button onclick="removePhoto('+key+')">Remove</button></div>':'')+'<label>Choose from device<input type=file accept="image/jpeg,image/png,image/webp,image/avif" onchange="usePhoto('+key+',this.files[0])"></label>'+btn('Back to images','imagePanel()')+(Number.isInteger(+k)&&credits.length?'<h3>Match a cast photo</h3>'+para('The cast list may contain spoilers.')+'<details><summary>Show available photos</summary>'+credits.map((c,i)=>'<button class="item photoRow" onclick="usePhoto('+key+',null,'+i+')">'+pic(c.url)+'<span>'+esc(c.role+' · '+c.actor)+'</span></button>').join('')+'</details>':para('Use Find images to refresh cast choices.')))
+}
+async function usePhoto(k,file,i){
+ if(!file&&i==null)return
+ let id=ticket
+ try{await storeArt(k,{...(file?{blob:file,label:'From this device'}:credits[i]),manual:true},photoEpoch);if(id===ticket)imagePanel('Saved on this device.')}catch(e){if(id===ticket)fail(e.message)}
+}
+async function removePhoto(k){try{await photoStore('delete',k);freePhoto(k);paintPhotos();imagePanel()}catch{fail('Could not remove this image.')}}
+
+function library(){pop('Switch title',[dune,...saved].map((x,i)=>item(x.title+' · '+x.info,'loadTitle('+i+')')).join('')+'<h3>Add a movie or episode</h3><input id=name maxlength=100 placeholder="Movie or series title"><input id=episode maxlength=100 placeholder="Year or season and episode, e.g. S2 E4"><label>Runtime in minutes<input id=duration type=number min=1 max=900 value=60></label><label>Guide images<select id=autoArt><option value=auto>Find images when the guide is ready</option><option value=off>Skip image search</option></select></label><p class=muted>Use a year for films or S2 E4 for series. Image search sends the title to TMDB (movies, read token required) or TVmaze (series). Unique matches download automatically. Artwork may contain spoilers.</p>'+para('Generate a reusable guide with a cast, relationships, scene cues, glossary and two categories tailored to this story. AI entries and timings may be inaccurate.')+(keys[provider]?btn('Generate guide','generate()'):btn('Set up API key','settings()')))}
 function loadTitle(i){closePop();init([dune,...saved][i])}
 async function request(prompt){
 let data={provider,model:model(),key:keys[provider],prompt}
@@ -186,6 +363,7 @@ try{await request('Reply with just OK.');if(id===ticket)pop('Connected',para(pro
 catch(e){if(id===ticket)pop('Connection test failed',para(e.message)+btn('Settings','settings()'))}
 }
 async function generate(){
+let getImages=$('autoArt').value==='auto'
 let title=$('name').value.trim(),info=$('episode').value.trim()||'Film',minutes=+$('duration').value
 if(!title||!Number.isInteger(minutes)||minutes<1||minutes>900)return fail('Enter a title and valid runtime.')
 let old=saved.find(x=>x.title.toLowerCase()===title.toLowerCase()&&x.info.toLowerCase()===info.toLowerCase());if(old){closePop();return init(old)}
@@ -196,7 +374,7 @@ if(id!==ticket||!$('modal').open)return
 let x=JSON.parse(raw.slice(raw.indexOf('{'),raw.lastIndexOf('}')+1)),str=v=>typeof v==='string'&&v.length>0,num=v=>Number.isFinite(v)&&v>=0,idx=v=>Number.isInteger(v)&&v>=0&&v<x.people.length
 if(!x.people.length||!x.people.every(a=>str(a[0])&&str(a[1])&&str(a[2])&&num(a[3]))||!x.people.some(a=>!a[3])||!x.edges.every(a=>idx(a[0])&&idx(a[1])&&str(a[2])&&num(a[3]))||x.scenes[0][0]!==0||!x.scenes.every(a=>num(a[0])&&a.slice(1,5).every(str)&&a[5].every(idx))||!x.categories.Glossary||!Object.values(x.categories).every(l=>l.every(a=>str(a[0])&&str(a[1])&&num(a[2]))))throw SyntaxError()
 let data={title,info,minutes,id:Date.now(),people:x.people,edges:x.edges,scenes:x.scenes,categories:{Glossary:x.categories.Glossary,...x.categories}}
-saved.unshift(data);save('shows',saved);loadTitle(1)
+saved.unshift(data);save('shows',saved);loadTitle(1);if(getImages){findPhotos();searchArt(true)}
 }catch(e){if(id===ticket)pop('Couldn’t build guide',para(e instanceof TypeError||e instanceof SyntaxError?'The guide was incomplete. Check the title and episode or try a stronger model.':e.message)+btn('Try again','library()'))}}
 async function ask(e){
 e.preventDefault();let question=$('q').value.trim();if(!question)return
