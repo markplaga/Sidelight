@@ -1,28 +1,11 @@
-# Sites Worker ESM starter
+# Sidelight
 
-Use this starter for a static microsite, click counter, or simple internal UI whose state is browser-scoped. It has no dependencies and needs no install.
+[Open the viewing companion](https://markplaga.github.io/Sidelight/)
 
-Edit `worker/index.js`, then publish through the Sites hosting workflow with this starter's build and validation in `commands`.
+Sidelight pairs a playback clock with scene notes, character profiles, relationships and a searchable glossary. The Dune guide works without a key. Match the timer to the TV and tap a character to see their connections.
 
-The build copies only `worker/index.js` and `.openai/hosting.json`. Do not add standalone asset files. Embed any essential raster bytes in `worker/index.js` and serve or reference them as a data URL.
+GitHub Pages serves index.html and art.jpg. AI features send requests directly to the provider you choose. Browser restrictions may affect connectivity. Keys stay in tab memory. Each site keeps its own local guides and progress.
 
-Pass these argument arrays as `commands`:
+## Development
 
-```json
-[
-  ["bash", "scripts/build.sh"],
-  ["node", "scripts/validate-artifact.mjs"]
-]
-```
-
-The deterministic build produces:
-
-```text
-dist/
-├── .openai/
-│   └── hosting.json
-└── server/
-    └── index.js
-```
-
-`dist/server/index.js` is an ES module with a default export containing `fetch(request, env, ctx)`. Edit `worker/index.js`, not the generated file under `dist/`.
+Use Node.js 22 or newer. Run `node scripts/test.mjs` to check the app. Edit `worker/index.js` and run `node scripts/pages.mjs` to regenerate the GitHub Pages files. Commit the generated files with your changes. For the separate server deployment, run `bash scripts/build.sh` and `node scripts/validate-artifact.mjs`.
